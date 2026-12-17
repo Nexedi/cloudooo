@@ -201,12 +201,15 @@ class UnoDocument:
       raise AttributeError("This document can not be loaded or is empty")
     def isSafeUrl(url):
       parsed_url = urlparse(url)
+      if not parsed_url.scheme and not parsed_url.netloc and not parsed_url.path:
+        # Same document reference, such as a link to an embedded object.
+        return True
       if parsed_url.scheme == 'data':
         return True
       elif parsed_url.scheme == '':
         norm_path = os.path.normpath(parsed_url.path)
         if norm_path[0] not in ('/', '.') or \
-            os.path.dirname(os.path.normpath(parsed_url.path)) == os.path.dirname(self.document_url):
+            os.path.dirname(norm_path) == os.path.dirname(self.document_url):
           return True
       return False
 
