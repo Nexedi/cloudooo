@@ -135,6 +135,12 @@ class TestConversion(TestCase):
             "opendocument.presentation"),
             ])
 
+  def testConvertEmbeddedChartLink(self):
+    """Test convertion of a document linking an embedded chart"""
+    self.runConversionList([
+            (join('data', 'with_embedded_chart.sxc'), "sxc", "pdf", "application/pdf"),
+            ])
+
   def ConvertScenarioList(self):
     scenario_list = []
     # Test run_convert method
