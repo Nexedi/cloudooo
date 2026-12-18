@@ -28,6 +28,11 @@
 #
 ##############################################################################
 
+import os
+import signal
+import subprocess
+import time
+import psutil
 from cloudooo.tests.handlerTestCase import HandlerTestCase
 from cloudooo.handler.ooo.application.openoffice import OpenOffice
 from cloudooo.handler.ooo.util import waitStopDaemon
@@ -118,4 +123,25 @@ class TestOpenOffice(HandlerTestCase):
     second_openoffice.stop()
     self.assertFalse(second_openoffice.status())
 
-
+  def testStopReapsExitedProcess(self):
+    """stop() should reap an exited managed process to avoid zombies"""
+    # replace the managed process by one that exits immediately
+    self.openoffice.stop()
+    process = subprocess.Popen(['sleep', '60'])
+    self.openoffice.process = process
+    pid = process.pid
+    os.kill(pid, signal.SIGKILL)
+    # wait until the process is a zombie
+    deadline = time.time() + 5
+    while time.time() < deadline:
+      try:
+        if psutil.Process(pid).status() == psutil.STATUS_ZOMBIE:
+          break
+      except psutil.NoSuchProcess:
+        break
+      time.sleep(0.05)
+    self.openoffice.stop()
+    self.assertFalse(hasattr(self.openoffice, 'process'))
+    # process was reaped: waitpid must fail with ECHILD
+    with self.assertRaises(ChildProcessError):
+      os.waitpid(pid, os.WNOHANG)

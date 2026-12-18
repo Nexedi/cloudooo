@@ -28,11 +28,12 @@
 #
 ##############################################################################
 
+import psutil
+import subprocess
 from zope.interface import implementer
 from cloudooo.interfaces.application import IApplication
 from cloudooo.util import logger
-from cloudooo.handler.ooo.util import waitStopDaemon
-from psutil import pid_exists, Process, AccessDenied
+from psutil import pid_exists, Process, AccessDenied, NoSuchProcess
 
 
 @implementer(IApplication)
@@ -52,16 +53,21 @@ class Application:
 
   def stop(self):
     """Stop the process"""
-    if hasattr(self, 'process') and self.status():
-      process_pid = self.process.pid
-      logger.debug("Stop Pid - %s", process_pid)
+    if not hasattr(self, 'process'):
+      return
+    process = self.process
+    logger.debug("Stop Pid - %s", process.pid)
+    try:
+      process.terminate()
       try:
-        self.process.terminate()
-        waitStopDaemon(self, self.timeout)
-      finally:
-        if pid_exists(process_pid) or self.status():
-          Process(process_pid).kill()
-      delattr(self, "process")
+        process.wait(timeout=self.timeout)
+      except subprocess.TimeoutExpired:
+        process.kill()
+        process.wait(timeout=self.timeout)
+    except (OSError, subprocess.TimeoutExpired):
+      pass
+    finally:
+      del self.process
 
   def loadSettings(self, hostname, port, path_run_dir, **kwargs):
     """Define attributes for application instance
@@ -86,14 +92,17 @@ class Application:
     if pid is None or not pid_exists(pid):
       return False
 
-    process = Process(pid)
     try:
-      for connection in process.net_connections():
-        if connection.status == 'LISTEN' and \
-            connection.laddr[1] == self.port:
-          return True
-    except AccessDenied:
+      process = Process(pid)
+      if process.status() == psutil.STATUS_ZOMBIE:
+        return False
+      connections = process.net_connections()
+    except (AccessDenied, NoSuchProcess, psutil.ZombieProcess):
       return False
+    for connection in connections:
+      if connection.status == 'LISTEN' and \
+          connection.laddr[1] == self.port:
+        return True
 
     return False
 
